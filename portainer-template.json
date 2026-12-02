@@ -2,7 +2,7 @@
   "type": 3,
   "title": "ZapConvert",
   "name": "zapconvert",
-  "description": "Private file converter for PDFs, Office documents, images, spreadsheets, audio and video. 44 of its 58 tools run in the browser, so files never leave the device; Office and media conversions run in RAM-only companion containers. Source: https://github.com/zapconvert/zapconvert",
+  "description": "Private file converter for PDFs, Office documents, images, spreadsheets, audio and video. 70 of its 102 tools run in the browser, so files never leave the device; Office and media conversions run in RAM-only companion containers. Source: https://github.com/zapconvert/zapconvert",
   "categories": ["Productivity", "Tools", "Documents"],
   "platform": "linux",
   "logo": "https://raw.githubusercontent.com/zapconvert/zapconvert/main/assets/icon-512.png",

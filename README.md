@@ -5,9 +5,9 @@ Office documents, images, spreadsheets, audio and video from any browser on your
 
 ![ZapConvert on desktop](assets/screenshot-desktop.png)
 
-- **58 tools.** 44 run entirely in the browser (pdf-lib, PDF.js, Tesseract and qpdf compiled to
+- **102 tools.** 70 run entirely in the browser (pdf-lib, PDF.js, Tesseract and qpdf compiled to
   WebAssembly), so the file never leaves the device, not even to your own server.
-- **The other 14** (Office to PDF, PDF to Word and Excel, audio and video) go to two companion
+- **The other 32** (Office to PDF, PDF to Word and Excel, audio and video) go to two companion
   containers: [Gotenberg](https://gotenberg.dev) and a small ffmpeg / PyMuPDF worker. They sit on an
   internal Docker network with no published ports and work in RAM (tmpfs). Nothing is written to disk.
 - **No ads, no analytics, no accounts.** The self-hosted image never loads third-party scripts.
