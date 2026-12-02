@@ -5,7 +5,7 @@ Office documents, images, spreadsheets, audio and video from any browser on your
 
 ![ZapConvert on desktop](assets/screenshot-desktop.png)
 
-- **52 tools.** 38 run entirely in the browser (pdf-lib, PDF.js, Tesseract and qpdf compiled to
+- **58 tools.** 44 run entirely in the browser (pdf-lib, PDF.js, Tesseract and qpdf compiled to
   WebAssembly), so the file never leaves the device, not even to your own server.
 - **The other 14** (Office to PDF, PDF to Word and Excel, audio and video) go to two companion
   containers: [Gotenberg](https://gotenberg.dev) and a small ffmpeg / PyMuPDF worker. They sit on an

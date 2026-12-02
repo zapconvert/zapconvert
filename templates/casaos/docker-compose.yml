@@ -107,7 +107,7 @@ x-casaos:
     en_US: |-
       Convert, compress, merge, split and protect PDFs, Office documents, images, spreadsheets, audio and video from any browser on your network.
 
-      38 of the 52 tools run entirely in the browser (pdf-lib, PDF.js, Tesseract and qpdf compiled to WebAssembly), so files never leave the device. Office to PDF, PDF to Word or Excel, and audio and video conversions run in two companion containers, Gotenberg and an ffmpeg worker, which sit on an internal network with no published ports and work in RAM, so nothing is written to disk.
+      44 of the 58 tools run entirely in the browser (pdf-lib, PDF.js, Tesseract and qpdf compiled to WebAssembly), so files never leave the device. Office to PDF, PDF to Word or Excel, and audio and video conversions run in two companion containers, Gotenberg and an ffmpeg worker, which sit on an internal network with no published ports and work in RAM, so nothing is written to disk.
 
       No ads, no analytics, no accounts, and no internet access needed once installed. The free Community edition allows 100 MB per file for server conversions; an optional Lifetime Pass unlocks 1 GB and removes the footer credit.
   tips:
