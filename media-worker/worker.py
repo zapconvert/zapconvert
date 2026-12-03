@@ -2,7 +2,9 @@
 ZapConvert media worker: one-shot conversions over HTTP.
 
 POST /convert
-  headers  X-Op: audio | mp4 | compress-video | gif | pdf-docx | pdf-xlsx
+  headers  X-Op: audio | audio-wav | audio-flac | audio-m4a | audio-ogg | audio-opus |
+                 mp4 | compress-video | webm | gif | webp-anim | mute-video |
+                 pdf-docx | pdf-xlsx
            X-Ext: input file extension (e.g. "mp4")
            X-Params: JSON object of op options (optional)
            X-Worker-Token: shared secret (only when WORKER_TOKEN is set)
@@ -18,6 +20,7 @@ download this source from the deployment's /licenses page.
 """
 
 import json
+import math
 import os
 import re
 import shutil
@@ -34,9 +37,17 @@ SLOTS = threading.BoundedSemaphore(int(os.environ.get("MAX_JOBS", "2")))
 
 OUTPUT = {
     "audio": ("mp3", "audio/mpeg"),
+    "audio-wav": ("wav", "audio/wav"),
+    "audio-flac": ("flac", "audio/flac"),
+    "audio-m4a": ("m4a", "audio/mp4"),
+    "audio-ogg": ("ogg", "audio/ogg"),
+    "audio-opus": ("opus", "audio/opus"),
     "mp4": ("mp4", "video/mp4"),
     "compress-video": ("mp4", "video/mp4"),
+    "webm": ("webm", "video/webm"),
     "gif": ("gif", "image/gif"),
+    "webp-anim": ("webp", "image/webp"),
+    "mute-video": ("mp4", "video/mp4"),
     "pdf-docx": ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     "pdf-xlsx": ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
 }
@@ -48,14 +59,31 @@ class UserError(Exception):
     """A failure the visitor can act on; its message is shown to them as-is."""
 
 CRF = {"low": 24, "recommended": 28, "max": 33}
+WEBM_CRF = {"low": 28, "recommended": 32, "max": 38}
+
+
+def _int_param(params, key, default):
+    try:
+        value = float(params.get(key))
+        return int(value) if math.isfinite(value) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _float_param(params, key, default):
+    try:
+        value = float(params.get(key))
+        return value if math.isfinite(value) else default
+    except (TypeError, ValueError):
+        return default
 
 
 def scale_filter(params):
-    height = int(float(params.get("height", 0) or 0))
+    height = _int_param(params, "height", 0)
     if height in (1080, 720, 480):
         # Height preset, never upscaled; even dimensions keep H.264 happy.
         return f"scale=-2:'trunc(min(ih,{height})/2)*2'"
-    scale = float(params.get("scale", 1))
+    scale = _float_param(params, "scale", 1.0)
     scale = min(1.0, max(0.25, scale))
     return f"scale=trunc(iw*{scale}/2)*2:-2"
 
@@ -67,7 +95,7 @@ def trim_window(params):
             value = float(params[key])
         except (KeyError, TypeError, ValueError):
             return None
-        return value if 0 <= value < 86400 else None
+        return value if math.isfinite(value) and 0 <= value < 86400 else None
 
     start, end = num("start"), num("end")
     duration = end - (start or 0) if end is not None and end > (start or 0) else None
@@ -89,9 +117,29 @@ def input_args(src, params, max_seconds=None):
 def ffmpeg_args(op, src, dst, params):
     base = input_args(src, params)
     if op == "audio":
-        bitrate = int(params.get("bitrate", 192))
+        bitrate = _int_param(params, "bitrate", 192)
         bitrate = bitrate if bitrate in (128, 192, 320) else 192
         return base + ["-vn", "-c:a", "libmp3lame", "-b:a", f"{bitrate}k", dst]
+    if op == "audio-wav":
+        args = base + ["-vn", "-c:a", "pcm_s16le"]
+        sample_rate = _int_param(params, "sample_rate", 0)
+        if sample_rate in (22050, 44100, 48000):
+            args += ["-ar", str(sample_rate)]
+        return args + [dst]
+    if op == "audio-flac":
+        return base + ["-vn", "-c:a", "flac", "-compression_level", "5", dst]
+    if op == "audio-m4a":
+        bitrate = _int_param(params, "bitrate", 192)
+        bitrate = bitrate if bitrate in (128, 192, 256, 320) else 192
+        return base + ["-vn", "-c:a", "aac", "-b:a", f"{bitrate}k", "-movflags", "+faststart", dst]
+    if op == "audio-ogg":
+        bitrate = _int_param(params, "bitrate", 192)
+        bitrate = bitrate if bitrate in (128, 192, 256, 320) else 192
+        return base + ["-vn", "-c:a", "libvorbis", "-b:a", f"{bitrate}k", dst]
+    if op == "audio-opus":
+        bitrate = _int_param(params, "bitrate", 128)
+        bitrate = bitrate if bitrate in (64, 96, 128, 192, 256) else 128
+        return base + ["-vn", "-c:a", "libopus", "-b:a", f"{bitrate}k", dst]
     if op in ("mp4", "compress-video"):
         crf = CRF.get(params.get("strength", "recommended"), 28) if op == "compress-video" else 23
         return base + [
@@ -99,16 +147,40 @@ def ffmpeg_args(op, src, dst, params):
             "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", dst,
         ]
+    if op == "webm":
+        crf = WEBM_CRF.get(params.get("strength", "recommended"), 32)
+        return base + [
+            "-vf", scale_filter(params),
+            "-c:v", "libvpx-vp9", "-crf", str(crf), "-b:v", "0", "-deadline", "good", "-cpu-used", "4",
+            "-pix_fmt", "yuv420p", "-c:a", "libopus", "-b:a", "128k", dst,
+        ]
+    if op == "mute-video":
+        return base + [
+            "-vf", scale_filter(params),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+            "-an", "-movflags", "+faststart", dst,
+        ]
     if op == "gif":
-        scale = min(1.0, max(0.25, float(params.get("scale", 1))))
+        scale = min(1.0, max(0.25, _float_param(params, "scale", 1.0)))
         width = int(480 * scale)
-        seconds = min(30, max(1, int(params.get("seconds", 15))))
+        seconds = min(30, max(1, _int_param(params, "seconds", 15)))
         base = input_args(src, params, seconds)
         graph = (
             f"fps=12,scale='min({width},iw)':-2:flags=lanczos,split[a][b];"
             "[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4"
         )
         return base + ["-filter_complex", graph, "-loop", "0", dst]
+    if op == "webp-anim":
+        scale = min(1.0, max(0.25, _float_param(params, "scale", 1.0)))
+        width = int(480 * scale)
+        seconds = min(30, max(1, _int_param(params, "seconds", 15)))
+        quality = min(95, max(30, _int_param(params, "quality", 75)))
+        base = input_args(src, params, seconds)
+        return base + [
+            "-vf", f"fps=12,scale='min({width},iw)':-2:flags=lanczos",
+            "-c:v", "libwebp", "-lossless", "0", "-compression_level", "4",
+            "-q:v", str(quality), "-loop", "0", "-an", dst,
+        ]
     raise ValueError("unknown op")
 
 
@@ -151,7 +223,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            return self.reply_json(200, {"status": "up"})
+            return self.reply_json(200, {"status": "up", "ops": sorted(OUTPUT.keys())})
         self.reply_json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -162,13 +234,18 @@ class Handler(BaseHTTPRequestHandler):
 
         op = self.headers.get("X-Op", "")
         ext = re.sub(r"[^a-z0-9]", "", self.headers.get("X-Ext", "bin").lower())[:8] or "bin"
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self.reply_json(400, {"error": "invalid content length"})
         if op not in OUTPUT:
             return self.reply_json(400, {"error": "unknown operation"})
         if length <= 0 or length > MAX_BYTES:
             return self.reply_json(413, {"error": "file too large"})
         try:
             params = json.loads(self.headers.get("X-Params") or "{}")
+            if not isinstance(params, dict):
+                params = {}
         except json.JSONDecodeError:
             params = {}
 
